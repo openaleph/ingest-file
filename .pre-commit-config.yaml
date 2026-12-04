@@ -33,13 +33,13 @@ repos:
       - id: absolufy-imports
 
   - repo: https://github.com/pycqa/isort
-    rev: 9.0.1
+    rev: 10.0.0b3
     hooks:
       - id: isort
         args: ["--profile", "black"]
 
   - repo: https://github.com/psf/black
-    rev: 26.5.1
+    rev: 26.10.1
     hooks:
       - id: black
 
@@ -76,10 +76,10 @@ repos:
       - id: poetry-lock
 
   - repo: https://github.com/python-poetry/poetry-plugin-export
-    rev: 1.10.1
+    rev: 1.10.2
     hooks:
       - id: poetry-export
-        args: ["--without-hashes", "--with", "main", "-o", "requirements.txt"]
+        args: ["--without-hashes", "--with", "main", "--extras", "http", "-o", "requirements.txt"]
       - id: poetry-export
         args:
           ["--without-hashes", "--only", "dev", "-o", "requirements-dev.txt"]

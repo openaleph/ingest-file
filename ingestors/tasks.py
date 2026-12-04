@@ -1,25 +1,36 @@
 import gc
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from anystore.logging import get_logger
+from anystore.util import clean_dict
 from followthemoney.dataset.util import dataset_name_check
 from followthemoney.proxy import EntityProxy
-from ftm_lakehouse import get_documents, get_entities
+from ftm_lakehouse import get_entities, get_lakehouse
+from ftm_lakehouse.core.conventions import path as lake_path
 from ftm_lakehouse.core.conventions import tag
+from ftm_lakehouse.repository.factories import get_tags
 from openaleph_procrastinate import defer
 from openaleph_procrastinate.app import App, make_app
 from openaleph_procrastinate.model import DatasetJob
-from openaleph_procrastinate.settings import OpenAlephSettings
+from openaleph_procrastinate.settings import MAX_PRIORITY, OpenAlephSettings
 from openaleph_procrastinate.tasks import task
 from procrastinate import RetryStrategy
+from procrastinate.exceptions import AlreadyEnqueued
 from prometheus_client import Info
 from servicelayer.archive.util import ensure_path
 
 from ingestors import __version__
 from ingestors.directory import DirectoryIngestor
+from ingestors.lakehouse import (
+    get_crawled,
+    get_lakehouse_jobs,
+    query_uningested,
+    read_document_entities,
+)
 from ingestors.manager import Manager
-from ingestors.settings import OP_INGEST
+from ingestors.settings import OP_INGEST, TENANT
 from ingestors.support.ocr import init_ocr
 
 SYSTEM = Info("ingestfile_system", "ingest-file system information")
@@ -36,10 +47,10 @@ settings = OpenAlephSettings()
 # seconds, so 3, 9, 27, 81, 243.
 RETRY_WAIT = 3
 
-# container schemata that carry no text of their own. Compared by exact name:
-# `is_a` would also match everything extending them, and `Email` extends
-# `Folder` (it holds its attachments), which would exclude mailbox NER.
+# container schemata that carry no text of their own.
 SKIP_ANALYSIS = ("Workbook", "Package", "Folder")
+
+LAKEHOUSE_TASK = "ingestors.tasks.ingest_lakehouse"
 
 
 def get_retry() -> RetryStrategy | bool:
@@ -70,7 +81,8 @@ def should_analyze(e: EntityProxy) -> bool:
 def ingest(job: DatasetJob) -> None:
     to_analyze: list[EntityProxy] = []
     to_index: list[EntityProxy] = []
-    manager = Manager(sync_app, job.dataset, job.context)
+    # child jobs (archive members, attachments) stay in the job's batch
+    manager = Manager(sync_app, job.dataset, {**job.context, "batch": job.batch})
 
     try:
         for entity in job.get_entities():
@@ -95,7 +107,7 @@ def ingest(job: DatasetJob) -> None:
         f"Emitted {len(emitted)} entities.",
         emitted=[e.id for e in emitted],
     )
-    if to_analyze:
+    if to_analyze and job.context.get("analyze", True):  # opt-out per job
         defer.analyze(app, job.dataset, to_analyze, batch=job.batch, **job.context)
     if to_index:
         defer.index(app, job.dataset, to_index, batch=job.batch, **job.context)
@@ -127,30 +139,25 @@ class CrawlManager(Manager):
         self.flush_journal()
 
 
-def get_crawled(dataset: str, base: Path) -> set[str]:
-    """Local paths of the files a previous crawl of `base` recorded, read from
-    the lakehouse documents export scoped to the crawl origin. It lists each
-    file by its folder path below the crawl root and its name, so it only
-    matches up when crawling from the same relative root again."""
-    documents = get_documents(dataset)
-    return {
-        base.joinpath(document.relative_path).as_posix()
-        for document in documents.stream(tag.CRAWL_ORIGIN)
-    }
-
-
 def ingest_path(
     dataset: str,
     path: Path,
     languages: list[str] | None = None,
     foreign_id: str | None = None,
     resume: bool = False,
+    batch: str | None = None,
+    analyze: bool = True,
+    file_name: str | None = None,
 ):
     if foreign_id:
         foreign_id = dataset_name_check(foreign_id)
     if resume and not settings.lakehouse:
         raise ValueError("Resuming an ingest requires `OPENALEPH_LAKEHOUSE=1`")
     context = {"languages": languages or [], "namespace": foreign_id or dataset}
+    if batch:
+        context["batch"] = batch
+    if not analyze:
+        context["analyze"] = False
     manager = CrawlManager(sync_app, dataset, context)
     path = ensure_path(path)
     log = get_logger(__name__, dataset=dataset, context=context, path=path)
@@ -166,8 +173,9 @@ def ingest_path(
             checksum = manager.store(path)
             entity.set("contentHash", checksum)
             entity.make_id(checksum)
-            entity.set("fileName", path.name)
-            log.info(f"Queue: `{path.name}` ({checksum})", entity=entity.to_dict())
+            name = file_name or path.name
+            entity.set("fileName", name)
+            log.info(f"Queue: `{name}` ({checksum})", entity=entity.to_dict())
             manager.emit_entity(entity, origin=tag.CRAWL_ORIGIN)
             manager.queue_entity(entity)
         if path.is_dir():
@@ -199,3 +207,86 @@ def ingest_entity(
     log.info(f"Queue: `{entity.first('fileName')}` ({entity.first('contentHash')})")
     manager.queue_entity(entity)
     manager.close()
+
+
+@task(app=app, retry=defer.tasks.ingest.retries)
+def ingest_lakehouse(job: DatasetJob) -> None:
+    """Queue the crawled documents of one crawl export csv, then tag it (and
+    the diff files it covers) as queued. Or, without a csv, the documents
+    `query_uningested` finds."""
+    tags = get_tags(job.dataset, tenant=TENANT)
+    tag_keys: tuple[str, ...] = ()
+    if job.payload.get("query"):
+        entities: Iterator[EntityProxy] = query_uningested(job.dataset)
+    else:
+        if tags.exists(job.payload["tag"]):
+            job.log.info("Already queued", key=job.payload["key"])
+            return
+        entities = read_document_entities(job.dataset, job.payload["key"])
+        tag_keys = (job.payload["tag"], *job.payload.get("covers", []))
+    queued = 0
+    for entity in entities:
+        defer.ingest(app, job.dataset, [entity], batch=job.batch, **job.context)
+        queued += 1
+    for key in tag_keys:
+        tags.set(key)
+    job.log.info(f"Queued {queued} crawled documents.", key=job.payload.get("key"))
+
+
+def defer_lakehouse(
+    dataset: str, unit: str, batch: str | None, payload: dict[str, Any]
+) -> bool:
+    """Defer an `ingest_lakehouse` job for `unit` (a csv, or the query). Its
+    lock refuses a second job for the unit while one waits, and keeps two
+    from running at once. Top priority: it is quick, and runs ahead of the
+    ingest backlog on the same queue."""
+    job = DatasetJob(
+        dataset=dataset,
+        queue=defer.tasks.ingest.queue,
+        task=LAKEHOUSE_TASK,
+        batch=batch,
+        payload=payload,
+    )
+    lock = f"{LAKEHOUSE_TASK}:{dataset}:{unit}"
+    try:
+        sync_app.configure_task(
+            name=job.task,
+            queue=job.queue,
+            priority=MAX_PRIORITY,
+            lock=lock,
+            queueing_lock=lock,
+        ).defer(**clean_dict(job.model_dump(mode="json")))
+    except AlreadyEnqueued:
+        job.log.info("Already waiting, not deferring again", lock=lock)
+        return False
+    return True
+
+
+def queue_lakehouse(
+    dataset: str | None = None,
+    languages: list[str] | None = None,
+    from_entities: bool = False,
+) -> int:
+    """Defer `ingest_lakehouse` jobs for the crawled documents of a dataset,
+    or of every lakehouse dataset: one per crawl export csv not queued yet,
+    or with `from_entities` one for the `query_uningested` documents. Returns the
+    number of jobs deferred."""
+    if not settings.lakehouse:
+        raise ValueError("Queueing from the lakehouse requires `OPENALEPH_LAKEHOUSE=1`")
+    datasets = [dataset] if dataset else list(get_lakehouse().list_datasets())
+    deferred = 0
+    with sync_app.open():
+        for name in datasets:
+            context = {"languages": languages or [], "namespace": name}
+            if from_entities:
+                batch = datetime.now(timezone.utc).strftime(lake_path.TS_FORMAT)
+                jobs = iter([("query", batch, {"query": True})])
+            else:
+                jobs = get_lakehouse_jobs(name)
+            count = 0
+            for unit, batch, payload in jobs:
+                payload = {**payload, "context": context}
+                count += defer_lakehouse(name, unit, batch, payload)
+            get_logger(__name__, dataset=name).info(f"Deferred {count} jobs.")
+            deferred += count
+    return deferred

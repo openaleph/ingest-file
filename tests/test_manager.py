@@ -3,6 +3,7 @@ import shutil
 from unittest import mock
 
 from openaleph_procrastinate import defer
+from openaleph_procrastinate.tasks import unpack_entities
 from servicelayer.archive.util import ensure_path
 
 from ingestors.directory import DirectoryIngestor
@@ -158,9 +159,9 @@ class IngestEmbeddedTest(TestCase):
 
     def test_replay_is_served_from_the_cache(self):
         path, entity = self.fixture("translate.po")
-        parsed = {"attachments": {"embedded.txt": b"hello"}}
         with mock.patch(
-            "ingestors.support.tika.unpack.from_file", return_value=parsed
+            "ingestors.support.tika._unpack_tika",
+            return_value={"embedded.txt": b"hello"},
         ) as unpack:
             TikaIngestor(self.manager).ingest_embedded(path, parent=entity)
             TikaIngestor(self.manager).ingest_embedded(path, parent=entity)
@@ -169,7 +170,7 @@ class IngestEmbeddedTest(TestCase):
             queued_entity["id"]
             for job in app.connector.jobs.values()
             if job["queue_name"] == defer.tasks.ingest.queue
-            for queued_entity in job["args"]["payload"]["entities"]
+            for queued_entity in unpack_entities(job["args"]["payload"]["entities"])
         ]
         self.assertEqual(len(queued), 1)
         self.assertEqual(len(self.manager.entities), 1)  # the collapsed placement
