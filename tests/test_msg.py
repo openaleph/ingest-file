@@ -36,6 +36,24 @@ class RFC822Test(TestCase):
         self.assertEqual(entity.schema.name, "Email")
         self.assertEqual(entity.get("bodyText"), ["Base64 email payload"])
 
+    def test_multiple_recipients(self):
+        fixture_path, entity = self.fixture("email_multiple_recipients.eml")
+        self.manager.ingest(fixture_path, entity)
+        self.assertSuccess(entity)
+        emails = {
+            self.get_emitted_by_id(id_).first("email")
+            for id_ in entity.get("recipients")
+        }
+        self.assertEqual(
+            emails,
+            {
+                "jane.doe@example.org",
+                "max@example.org",
+                "erika.doe@example.org",
+                "bob@example.org",
+            },
+        )
+
     def test_multipart_alternative(self):
         fixture_path, entity = self.fixture("email_multipart_alternative.eml")
         self.manager.ingest(fixture_path, entity)

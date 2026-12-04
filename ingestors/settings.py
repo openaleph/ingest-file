@@ -34,6 +34,9 @@ class Settings(OpenAlephSettings):
     crawl_threads: int = 1
     """Crawl parallelization, worth raising if archive storage is over the network"""
 
+    enrich_pdf: bool = True
+    """Detect and enrich email print-to-PDF files with structured Email entities"""
+
     @property
     def tags_database_uri(self) -> str:
         """Resolve the tags database URI from fragments_uri, forcing psycopg3
