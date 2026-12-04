@@ -67,6 +67,11 @@ ingestors debug /path/to/file
 
 # Ingest a file into a dataset
 ingestors ingest -d dataset /path/to/file
+
+# Queue the crawled documents of a lakehouse dataset (all without -d): from the
+# crawl export csvs (tagged under tenant `ingestors` once queued), or with
+# --from-entities from a query for crawled documents without ingest output
+ingestors ingest-lakehouse -d dataset [--from-entities]
 ```
 
 ### Release Workflow

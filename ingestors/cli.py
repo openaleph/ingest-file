@@ -13,7 +13,7 @@ from typing_extensions import Annotated
 
 from ingestors import __version__
 from ingestors.settings import Settings
-from ingestors.tasks import ingest_entity, ingest_path
+from ingestors.tasks import ingest_entity, ingest_path, queue_lakehouse
 
 log = get_logger(__name__)
 settings = Settings()
@@ -122,6 +122,33 @@ def ingest_entities(
             # trigger flush to journal:
             for _ in db.iterate():
                 return
+
+
+@cli.command("ingest-lakehouse")
+def cli_ingest_lakehouse(
+    dataset: Annotated[
+        Optional[str],
+        typer.Option(
+            ..., "-d", "--dataset", help="Name of the dataset, default: all of them"
+        ),
+    ] = None,
+    languages: Annotated[
+        Optional[list[str]], typer.Option(help="3-letter language code (ISO 639)")
+    ] = None,
+    from_entities: Annotated[
+        bool,
+        typer.Option(
+            "--from-entities",
+            help="Query entities to ingest directly from the statement store "
+            "instead of using pre-exported documents.csv",
+        ),
+    ] = False,
+):
+    """Queue the crawled documents of lakehouse datasets for ingest (requires
+    OPENALEPH_LAKEHOUSE=1)"""
+    with ErrorHandler(log):
+        deferred = queue_lakehouse(dataset, languages, from_entities)
+        log.info(f"Deferred {deferred} jobs.")
 
 
 @cli.command()
