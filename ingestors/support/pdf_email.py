@@ -31,11 +31,11 @@ _SCORED = {
 _CALENDAR_LABELS = {"start", "end", "place"}
 
 _LABEL_RE = re.compile(
-    r"^\s*(" + "|".join(re.escape(k) for k in _FIELD_LABELS) + r")\s*:?\s*(.*)",
+    r"^\s*(" + "|".join(re.escape(k) for k in _FIELD_LABELS) + r")\b\s*:?\s*(.*)",
     re.IGNORECASE,
 )
 _CALENDAR_RE = re.compile(
-    r"^\s*(" + "|".join(re.escape(k) for k in _CALENDAR_LABELS) + r")\s*:?\s*",
+    r"^\s*(" + "|".join(re.escape(k) for k in _CALENDAR_LABELS) + r")\b\s*:?\s*",
     re.IGNORECASE,
 )
 
