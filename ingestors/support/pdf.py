@@ -9,6 +9,7 @@ import pymupdf
 from followthemoney import model
 from lxml import etree
 
+from ingestors.documents.pdf_email import PDFEmailEnricher
 from ingestors.exc import UnauthorizedError
 from ingestors.support.convert import DocumentConvertSupport
 from ingestors.support.ocr import OCRSupport
@@ -128,6 +129,12 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         self.extract_metadata(pdf_model, entity)
         self.extract_xmp_metadata(pdf_model, entity)
         self.extract_pages(pdf_model, entity, manager)
+        if manager.settings.enrich_pdf:
+            try:
+                page_texts = [p.text for p in pdf_model.pages[:4]]
+                PDFEmailEnricher(manager).enrich(entity, page_texts)
+            except Exception as ex:
+                log.warning("Email-PDF enrichment failed: %r", ex)
 
     def pdf_alternative_extract(
         self, entity, pdf_path: str, manager, checksum: str | None = None
