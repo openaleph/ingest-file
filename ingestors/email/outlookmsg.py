@@ -11,6 +11,7 @@ from ingestors.ingestor import Ingestor
 from ingestors.support.email import EmailIdentity, EmailSupport
 from ingestors.support.ole import OLESupport
 from ingestors.support.temp import TempFileSupport
+from ingestors.util import contain_errors
 
 log = logging.getLogger(__name__)
 RTF_MIME = "application/rtf"
@@ -120,21 +121,22 @@ class OutlookMsgIngestor(Ingestor, EmailSupport, OLESupport, TempFileSupport):
 
         self.resolve_message_ids(entity)
         attachments = parse_field(entity, "attachments", lambda: msg.attachments, [])
-        for attachment in attachments:
-            if attachment.type == "msg":
-                child = self.manager.make_entity("Email", parent=entity)
-                child.make_id(entity.id, attachment.data.prefix)
-                child.add("fileName", attachment.long_filename)
-                child.add("fileName", attachment.short_filename)
-                child.add("mimeType", "application/vnd.ms-outlook")
-                self.ingest_message(attachment.data, child)
-                self.manager.emit_entity(child, fragment=attachment.data.prefix)
-            if attachment.type == "data":
-                name = stringify(attachment.long_filename)
-                name = name or stringify(attachment.short_filename)
-                self.ingest_attachment(
-                    entity, name, attachment.content_type, attachment.data
-                )
+        for index, attachment in enumerate(attachments):
+            with contain_errors(f"attachment {index} of {entity.id}"):
+                if attachment.type == "msg":
+                    child = self.manager.make_entity("Email", parent=entity)
+                    child.make_id(entity.id, attachment.data.prefix)
+                    child.add("fileName", attachment.long_filename)
+                    child.add("fileName", attachment.short_filename)
+                    child.add("mimeType", "application/vnd.ms-outlook")
+                    self.ingest_message(attachment.data, child)
+                    self.manager.emit_entity(child, fragment=attachment.data.prefix)
+                if attachment.type == "data":
+                    name = stringify(attachment.long_filename)
+                    name = name or stringify(attachment.short_filename)
+                    self.ingest_attachment(
+                        entity, name, attachment.content_type, attachment.data
+                    )
 
     @classmethod
     def match(cls, file_path, entity):
