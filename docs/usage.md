@@ -29,6 +29,25 @@ With the [lakehouse](https://openaleph.org/docs/lib/ftm-lakehouse) storage backe
 ingestors ingest -d my_dataset --resume ./path/to/files
 ```
 
+### Ingesting crawled lakehouse documents
+
+Requires the global `OPENALEPH_LAKEHOUSE=1`
+
+When a crawler (e.g. [memorious](https://darc.li/docs/memorious)) has written files and their (initial) document entities to the lakehouse, `ingest-lakehouse` queues them for ingest. Without `-d` it goes through every dataset of the lakehouse.
+
+```bash
+ingestors ingest-lakehouse -d my_dataset
+ingestors ingest-lakehouse  # every dataset
+```
+
+It reads the documents crawl export of the dataset (`exports/documents.crawl.csv`) and its diff files, one job per csv. A dataset's first run queues the whole export, after that each new diff file. Once all documents of a csv are queued, the job tags it under the tag tenant `ingestors` of the dataset (`tags/ingestors/...`), and it is not read again. Only the `ADD` rows of a diff file are queued.
+
+With `--from-entities` it reads no csv but queries the dataset's entities for the crawled documents ingest-file hasn't processed yet (no `processingStatus`).
+
+```bash
+ingestors ingest-lakehouse -d my_dataset --from-entities
+```
+
 ### Start worker(s)
 
 ```bash
