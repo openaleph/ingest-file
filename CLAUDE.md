@@ -9,12 +9,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 3. Touch only what you must. Clean up only your own mess.
 4. Define success criteria. Loop until verified.
 
-### Docs and comments
+## Conventions
 
 - Keep docstrings and docs short, only the essentials; the audience is developers. No reasoning essays. Inline comments only where the code would surprise otherwise. Docstrings carry Args / Returns only for public API documented in `docs/` (rendered via mkdocstrings, see `docs/reference/`); keep their `Example(s):` sections.
 - No section banners (`# --- ... ---`, `// --- ... ---`) in code or tests: a comment explains surprising code, it doesn't divide a file.
-- Never use em-dashes in prose (docstrings, comments, docs, commit messages, PR text). Use a normal hyphen (`-`) or restructure the sentence.
-- In `docs/` markdown prose, keep each paragraph on a single line (do not hard-wrap; one line per paragraph, separated by blank lines).
+- Never use em-dashes (`—`) in prose (docstrings, comments, docs, commit messages, PR text). Use a normal hyphen (`-`) or restructure the sentence.
+- In `docs/` markdown prose, keep each paragraph on a single line (do not hard-wrap; one line per paragraph, separated by blank lines). Code docstrings and comments wrap normally.
 
 ## Environment
 
@@ -67,6 +67,11 @@ ingestors debug /path/to/file
 
 # Ingest a file into a dataset
 ingestors ingest -d dataset /path/to/file
+
+# Queue the crawled documents of a lakehouse dataset (all without -d): from the
+# crawl export csvs (tagged under tenant `ingestors` once queued), or with
+# --from-entities from a query for crawled documents without ingest output
+ingestors ingest-lakehouse -d dataset [--from-entities]
 ```
 
 ### Release Workflow

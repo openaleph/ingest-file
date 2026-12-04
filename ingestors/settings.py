@@ -2,6 +2,7 @@ from openaleph_procrastinate.settings import OpenAlephSettings
 from pydantic_settings import SettingsConfigDict
 
 OP_INGEST = "ingest"
+TENANT = "ingestors"  # lakehouse tags prefix
 
 
 class Settings(OpenAlephSettings):
