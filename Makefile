@@ -3,7 +3,7 @@ IMAGE ?= ghcr.io/openaleph/ingest-file:main
 BASE_IMAGE ?= ghcr.io/openaleph/ingest-file-base:main
 
 .PHONY: all build build-base build-test services shell lint format format-check \
-	test test-store test-lakehouse test-e2e restart tail stop clean dev documentation
+	test test-store test-lakehouse test-e2e restart tail stop clean dev documentation bump
 
 all: build shell
 
@@ -53,6 +53,9 @@ tail:
 stop:
 	$(COMPOSE) down --remove-orphans
 
+bump:
+	poetry run cz bump
+
 clean:
 	rm -rf dist build
 	find . -name '*.egg-info' -exec rm -fr {} +
@@ -66,4 +69,4 @@ dev:
 
 documentation:
 	poetry run zensical build --clean
-	poetry run putfs sync --delete ./site putfs://static.darc.zone/darc.li/docs/ingest-file
+	poetry run putfs sync --delete ./site putfs://static.darc.host/darc.li/docs/ingest-file

@@ -41,8 +41,8 @@ poetry run pre-commit install
 git pull --rebase
 make build
 make test
-poetry run bump2version {patch,minor,major} # pick the appropriate one
-git push
+make bump # cz bump: version from conventional commits, changelog, tag
+git push --follow-tags
 ```
 
 ## Usage
