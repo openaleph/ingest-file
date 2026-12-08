@@ -192,6 +192,11 @@ Settings managed via `ingestors/settings.py` using Pydantic. Environment variabl
   (`SpawnProfiles`), a fresh one makes LibreOffice start twice
 - `INGESTORS_LAKEHOUSE_FLUSH_SIZE` - Emitted entities after which the cli producer
   flushes the lakehouse journal to parquet (default: 10000)
+- `INGESTORS_ENRICH_PDF` / `INGESTORS_PDF_SPECS_PATH` - PDF enrichment (default:
+  off): YAML specs (bundled in `ingestors/specs/pdf/`, plus those in the path) describe
+  print-outs with a labelled header block, e.g. emails; a matching PDF gets an
+  extra entity of the spec's schema with `proof` pointing at it
+  (`support/pdf_spec.py`, `documents/pdf_spec.py`, docs in `docs/usage.md`)
 - `INGESTORS_CRAWL_THREADS` - Threads hashing and storing files while `ingestors
   ingest` crawls a directory (default: 1). Emitting and queueing stay on the
   main thread. Measured 2026-10-03 against a local archive: 4 and 20 threads

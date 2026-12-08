@@ -1,0 +1,49 @@
+# Outlook print-to-PDF of an email (mixed German/English labels)
+name: outlook-email
+schema: Email
+pages: 4
+threshold: 5
+# calendar print-outs carry these instead
+reject: [start, end, place]
+body: bodyText
+fields:
+  from:
+    labels: [von]
+    type: address
+    property: from
+    entity_property: emitters
+    score: 3
+    required: true
+  to:
+    labels: [an]
+    type: address
+    property: to
+    entity_property: recipients
+    score: 3
+    required: true
+  cc:
+    labels: [cc]
+    type: address
+    property: cc
+    entity_property: recipients
+    score: 1
+  bcc:
+    labels: [bcc]
+    type: address
+    property: bcc
+    entity_property: recipients
+    score: 1
+  subject:
+    labels: [subject]
+    property: subject
+    score: 2
+    required: true
+  date:
+    labels: [datum]
+    type: date
+    property: date
+    score: 2
+    formats: ["%Y/%m/%d %H:%M"]
+  # no property, only bounds the header block
+  attachments:
+    labels: [attachments]

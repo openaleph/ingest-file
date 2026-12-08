@@ -70,6 +70,41 @@ This will run the worker in-memory, so no additional worker command needed:
 DEBUG=1 ingestors ingest -d my_dataset ./path/to/files
 ```
 
+## PDF enrichment specs
+
+Some PDFs are print-outs of other documents, e.g. an email printed from Outlook. A YAML spec describes such a print-out: a labelled header block at the top of the first pages, followed by a body. Enrichment is off by default, `INGESTORS_ENRICH_PDF=1` turns it on. When a PDF matches a spec, an extra entity of the spec's schema is emitted, linked to the PDF via `proof`. If the schema is a document, the PDF is also its `parent`, so it sits below the PDF in the folder tree. The specs bundled in `ingestors/specs/pdf/` are always loaded; `INGESTORS_PDF_SPECS_PATH` names a directory of additional `*.yml` / `*.yaml` specs, a spec there replaces a bundled one of the same `name`.
+
+```yaml
+name: outlook-email
+schema: Email
+pages: 4                      # leading pages searched for the header block
+threshold: 5                  # min sum of the scores of the labels present
+reject: [start, end, place]   # any of these labels before or in the header block: no match
+body: bodyText                # property for the text after the header block, to the last page
+fields:
+  from:
+    labels: [von]             # matched case-insensitively at line start, followed by a colon
+    type: address
+    property: from
+    entity_property: emitters
+    score: 3
+    required: true            # must have a value
+  subject:
+    labels: [subject]
+    property: subject
+    score: 2
+    required: true
+  date:
+    labels: [datum]
+    type: date
+    property: date
+    formats: ["%Y/%m/%d %H:%M"]
+  attachments:
+    labels: [attachments]     # no property: only bounds the header block
+```
+
+Field types: `text` (default) joins the value lines; `date` tries RFC 2822, then each of `formats`, and keeps the raw text otherwise; `address` repairs addresses broken by PDF reflow, also takes unindented continuation lines containing `@`, `<` or `>`, and creates a party entity per `;` separated address, set on `entity_property`, with the address on `property`; a comma also separates addresses, except in a single `Last, First <address>`, and a participant printed without an address is kept as text on `property`. Indented lines continue the previous field. The header block has to start within the first 20 non-blank lines and ends at a blank or unlabelled line. When several specs match, the one with the highest score wins. Specs are validated when they are loaded: schema and property names, unknown keys.
+
 ## Minimal docker example
 
 Ingest `example.pdf` from the current directory. The task queue needs postgres (a sqlite file doesn't work as `OPENALEPH_DB_URI`), and the image expects it and redis at the hosts `postgres` and `redis`, so run both as containers of these names in a shared network:

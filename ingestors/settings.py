@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from openaleph_procrastinate.settings import OpenAlephSettings
+from pydantic import field_validator
 from pydantic_settings import SettingsConfigDict
 
 OP_INGEST = "ingest"
@@ -34,8 +37,17 @@ class Settings(OpenAlephSettings):
     crawl_threads: int = 1
     """Crawl parallelization, worth raising if archive storage is over the network"""
 
-    enrich_pdf: bool = True
-    """Detect and enrich email print-to-PDF files with structured Email entities"""
+    enrich_pdf: bool = False
+    """Detect printed documents (e.g. emails) in PDFs by spec and emit them as entities"""
+
+    pdf_specs_path: Path | None = None
+    """Directory of extra YAML specs for PDF enrichment"""
+
+    @field_validator("pdf_specs_path", mode="before")
+    @classmethod
+    def _empty_specs_path(cls, value):
+        # an empty env var would otherwise become the working directory
+        return value or None
 
     @property
     def tags_database_uri(self) -> str:

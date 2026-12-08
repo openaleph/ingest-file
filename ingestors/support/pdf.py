@@ -9,7 +9,7 @@ import pymupdf
 from followthemoney import model
 from lxml import etree
 
-from ingestors.documents.pdf_email import PDFEmailEnricher
+from ingestors.documents.pdf_spec import PDFSpecEnricher
 from ingestors.exc import UnauthorizedError
 from ingestors.support.convert import DocumentConvertSupport
 from ingestors.support.ocr import OCRSupport
@@ -125,16 +125,17 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         return pdf_model
 
     def parse_and_ingest(self, file_path: str, entity, manager):
+        # outside the try and before parsing: a broken spec should fail loudly
+        enricher = PDFSpecEnricher(manager) if manager.settings.enrich_pdf else None
         pdf_model: PdfModel = self.parse(file_path)
         self.extract_metadata(pdf_model, entity)
         self.extract_xmp_metadata(pdf_model, entity)
         self.extract_pages(pdf_model, entity, manager)
-        if manager.settings.enrich_pdf:
+        if enricher is not None:
             try:
-                page_texts = [p.text for p in pdf_model.pages[:4]]
-                PDFEmailEnricher(manager).enrich(entity, page_texts)
+                enricher.enrich(entity, [p.text for p in pdf_model.pages])
             except Exception as ex:
-                log.warning("Email-PDF enrichment failed: %r", ex)
+                log.warning("PDF spec enrichment failed: %r", ex)
 
     def pdf_alternative_extract(
         self, entity, pdf_path: str, manager, checksum: str | None = None
