@@ -1,12 +1,14 @@
-## Unreleased
+## 5.4.2-rc.0 (2026-12-09)
 
 ### Feat
 
+- **ci**: switch to commitizen, release workflow
 - **cli,tasks**: add incremental ingest-lakehouse
 - dedupe and cache children emissions better
 
 ### Fix
 
+- **settings**: opt-in to pdf2email parsing
 - **ci**: fix installer
 - tweak address parsing
 - **ingestors/email**: handle broken msglite props
