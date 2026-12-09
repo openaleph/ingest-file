@@ -35,14 +35,14 @@ dependencies = [
     "icalendar (>=6.3.1,<7.0.0)",
     "cryptography (>=46.0.2,<47.0.0)",
     "prometheus-client (>=0.20.0,<0.21.0)",
-    "sentry_sdk (==2.0.1)",
     "tika (>=3.3.2,<4.0.0)",
     "python-calamine (>=0.7.0,<0.8.0)",
+    "pyyaml (>=6.0,<7.0)",
     # servicelayer extras requirements
     "boto3 (>=1.11.9,<2.0.0)",
-    "openaleph-procrastinate (>=5.4.1,<6.0.0)",
+    "openaleph-procrastinate @ git+https://github.com/openaleph/openaleph-procrastinate",
     "openaleph-servicelayer (>=1.26.0,<2.0.0)",
-    "ftm-lakehouse[postgres] @ git+https://github.com/openaleph/ftm-lakehouse.git",
+    "ftm-lakehouse[postgres] (>=0.11.1,<0.12.0)",
     "tesserocr (>=2.11.0,<3.0.0)",
 ]
 
@@ -95,6 +95,15 @@ video = "ingestors.media.video:VideoIngestor"
 json = "ingestors.misc.jsonfile:JSONIngestor"
 xlsb = "ingestors.tabular.xlsb:ExcelBinaryIngestor"
 
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+version_scheme = "semver2"
+version_files = ["VERSION", "ingestors/__init__.py:__version__"]
+tag_format = "$version"
+annotated_tag = true
+update_changelog_on_bump = true
+
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
@@ -104,7 +113,7 @@ pytest = "^8.4.1"
 pytest-cov = "^7.0.0"
 click = "^8.2.1"
 pre-commit = "^4.2.0"
-bump2version = "^1.0.1"
+commitizen = "^4.20.1"
 black = "^26.5.1"
 ruff = "^0.11.13"
 pytest-env = "^1.1.5"

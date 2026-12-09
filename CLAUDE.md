@@ -80,8 +80,8 @@ ingestors ingest-lakehouse -d dataset [--from-entities]
 git pull --rebase
 make build
 make test
-poetry run bump2version {patch,minor,major}
-git push
+make bump  # cz bump: version from conventional commits, changelog, tag
+git push --follow-tags
 ```
 
 ## Architecture
