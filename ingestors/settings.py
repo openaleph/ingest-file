@@ -28,6 +28,9 @@ class Settings(OpenAlephSettings):
     soffice_bin: str = "/usr/bin/libreoffice"
     """Path to the LibreOffice/soffice binary"""
 
+    xfa_dpi: int = 200
+    """Resolution for XFA PDF forms before OCR"""
+
     lakehouse_flush_size: int = 10_000
     """Size cap until when the journal should be flushed to parquet"""
 
