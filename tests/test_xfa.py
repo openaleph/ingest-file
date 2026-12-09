@@ -1,19 +1,28 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import fitz
+from pypdfium2 import PDFIUM_INFO
 
 from ingestors.support.xfa import is_xfa, render_xfa_to_pdf
 from tests.support import TestCase
 
 FIXTURES = Path(__file__).parent / "fixtures"
+HAS_XFA = "XFA" in PDFIUM_INFO.flags
 
 
 class IsXfaTest(unittest.TestCase):
     def test_xfa_pdf_detected(self):
         with fitz.open(str(FIXTURES / "minimal-xfa.pdf")) as doc:
+            self.assertTrue(is_xfa(doc))
+
+    def test_inline_acroform_detected(self):
+        with fitz.open() as doc:
+            doc.new_page()
+            doc.xref_set_key(doc.pdf_catalog(), "AcroForm", "<</XFA[(a)(b)]>>")
             self.assertTrue(is_xfa(doc))
 
     def test_non_xfa_pdf_not_detected(self):
@@ -22,57 +31,45 @@ class IsXfaTest(unittest.TestCase):
 
 
 class RenderXfaTest(unittest.TestCase):
-    def test_returns_false_when_pypdfium2_missing(self):
-        # pypdfium2 is not installed in this environment; the function must
-        # degrade gracefully rather than raise.
+    def render(self, name: str) -> tuple[bool, int]:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out.pdf"
-            result = render_xfa_to_pdf(FIXTURES / "minimal-xfa.pdf", out)
-        self.assertFalse(result)
+            if not render_xfa_to_pdf(FIXTURES / name, out):
+                return False, 0
+            with fitz.open(str(out)) as doc:
+                return True, len(doc)
 
     def test_returns_false_when_pdfium_lacks_xfa(self):
-        # Simulate pypdfium2 present but compiled without XFA/V8.
-        import types
+        info = SimpleNamespace(flags=())
+        with patch("ingestors.support.xfa.PDFIUM_INFO", info):
+            self.assertEqual(self.render("minimal-xfa.pdf"), (False, 0))
 
-        fake_pdfium = types.ModuleType("pypdfium2.raw")
-        fake_pdfium.PDFIUM_INFO = type("I", (), {"flags": ["PDF"]})()
+    @unittest.skipUnless(HAS_XFA, "pypdfium2 built without XFA")
+    def test_render(self):
+        # more than once: pdfium can't be initialized again after a shutdown
+        for _ in range(2):
+            self.assertEqual(self.render("minimal-xfa.pdf"), (True, 1))
 
-        fake_top = types.ModuleType("pypdfium2")
-
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "out.pdf"
-            with (
-                patch.dict(
-                    "sys.modules",
-                    {"pypdfium2": fake_top, "pypdfium2.raw": fake_pdfium},
-                ),
-            ):
-                result = render_xfa_to_pdf(FIXTURES / "minimal-xfa.pdf", out)
-        self.assertFalse(result)
+    @unittest.skipUnless(HAS_XFA, "pypdfium2 built without XFA")
+    def test_returns_false_for_broken_file(self):
+        self.assertEqual(self.render("empty.pdf"), (False, 0))
 
 
-class XfaIngestFallbackTest(TestCase):
-    """Integration test: when pypdfium2 is unavailable the ingestor must fall
-    back to ordinary fitz extraction instead of failing the ingest."""
+class XfaIngestTest(TestCase):
+    def assertPages(self, name: str):
+        fixture_path, entity = self.fixture(name)
+        self.manager.ingest(fixture_path, entity)
+        self.assertSuccess(entity)
+        self.assertEqual(entity.schema.name, "Pages")
+        pages = [e for e in self.get_emitted() if e.schema.name == "Page"]
+        self.assertGreaterEqual(len(pages), 1)
+        return entity
 
     def test_xfa_pdf_ingested_as_pages(self):
-        fixture_path, entity = self.fixture("minimal-xfa.pdf")
-        self.manager.ingest(fixture_path, entity)
-
-        self.assertSuccess(entity)
-        self.assertEqual(entity.schema.name, "Pages")
-        # The placeholder page must have produced at least one Page child.
-        emitted = self.get_emitted()
-        page_entities = [e for e in emitted if e.schema.name == "Page"]
-        self.assertGreaterEqual(len(page_entities), 1)
+        # with or without XFA support, in the latter case from the placeholder
+        entity = self.assertPages("minimal-xfa.pdf")
+        self.assertEqual(bool(entity.get("pdfHash")), HAS_XFA)
 
     def test_non_xfa_pdf_unaffected(self):
-        # Regression guard: a plain PDF must not go through the XFA path.
-        fixture_path, entity = self.fixture("readme.pdf")
-        self.manager.ingest(fixture_path, entity)
-
-        self.assertSuccess(entity)
-        self.assertEqual(entity.schema.name, "Pages")
-        emitted = self.get_emitted()
-        page_entities = [e for e in emitted if e.schema.name == "Page"]
-        self.assertGreaterEqual(len(page_entities), 1)
+        entity = self.assertPages("readme.pdf")
+        self.assertFalse(entity.get("pdfHash"))

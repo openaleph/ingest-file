@@ -9,6 +9,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 3. Touch only what you must. Clean up only your own mess.
 4. Define success criteria. Loop until verified.
 
+## Conventions
+
+- Keep docstrings and docs short, only the essentials; the audience is developers. No reasoning essays. Inline comments only where the code would surprise otherwise. Docstrings carry Args / Returns only for public API documented in `docs/` (rendered via mkdocstrings, see `docs/reference/`); keep their `Example(s):` sections.
+- No section banners (`# --- ... ---`, `// --- ... ---`) in code or tests: a comment explains surprising code, it doesn't divide a file.
+- Never use em-dashes (`—`) in prose (docstrings, comments, docs, commit messages, PR text). Use a normal hyphen (`-`) or restructure the sentence.
+- In `docs/` markdown prose, keep each paragraph on a single line (do not hard-wrap; one line per paragraph, separated by blank lines). Code docstrings and comments wrap normally.
+- Import at module top level. Use a function-local (inline) import only to break a genuine circular dependency; a type-only import belongs under `if TYPE_CHECKING:` instead.
+
 ## Environment
 
 Always use the virtualenv at `.venv` when running commands (e.g. `.venv/bin/python`, `.venv/bin/pytest`).
@@ -93,7 +101,7 @@ nothing in this repo branches on it except where the two genuinely differ:
 
 - `get_archive(dataset)` is cached, `get_entity_store(dataset, origin)` deliberately
   is not (the stores buffer writes and sync tasks run in a thread pool)
-- Fragments must be strings — the lakehouse writes them into an Arrow string column —
+- Fragments must be strings (the lakehouse writes them into an Arrow string column),
   so `Manager.emit_entity` coerces them with `stringify`
 - Both backends supersede per fragment (legacy per row, the lakehouse per property on
   merge), and identical files in several folders are one entity emitted once per
@@ -181,6 +189,12 @@ Settings managed via `ingestors/settings.py` using Pydantic. Environment variabl
   LibreOffice grows with every document. Spawning reuses a profile per concurrent
   conversion (`SpawnProfiles`), a fresh one makes LibreOffice start twice
 - `INGESTORS_TIKA_FALLBACK` - Enable Apache Tika fallback for unknown formats
+- `INGESTORS_XFA_DPI` - Resolution XFA pdf forms are rendered at before OCR
+  (default: 200). fitz only sees their "Please wait..." placeholder, so
+  `support/xfa.py` renders them with pypdfium2 into a pdf of page images. That
+  needs a pdfium with XFA, which the PyPI wheels lack: `Dockerfile.base` builds
+  one (`PDFIUM_PLATFORM=auto-v8`), pinned to the version in `requirements.txt`.
+  Without it the placeholder is ingested
 - `INGESTORS_LAKEHOUSE_FLUSH_SIZE` - Emitted entities after which the cli producer
   flushes the lakehouse journal to parquet (default: 10000)
 - `INGESTORS_CRAWL_THREADS` - Threads hashing and storing files while `ingestors
@@ -202,7 +216,7 @@ Backend specific, read by the libraries themselves:
 - `LAKEHOUSE_URI` / `LAKEHOUSE_JOURNAL_URI` - Lakehouse storage location and journal
   (the repositories resolve them themselves, they take no explicit uri). The journal
   uri goes to `create_engine` as-is, so Postgres has to be spelled
-  `postgresql+psycopg://` — we only ship psycopg 3. It defaults to an in-memory
+  `postgresql+psycopg://`, we only ship psycopg 3. It defaults to an in-memory
   sqlite, which is invisible to any other process
 - `TEST_LAKEHOUSE_URI` - Test-only: run against this location instead of a per-test
   tmp dir

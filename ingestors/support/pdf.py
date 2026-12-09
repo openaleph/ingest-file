@@ -134,16 +134,8 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
             return is_xfa(pdf_doc)
 
     def _ingest_xfa(self, file_path: str, entity, manager) -> bool:
-        """Render a dynamic XFA form to a flat, image-wrapped PDF and ingest
-        that instead. Returns False when rendering is unavailable (no XFA-
-        enabled pypdfium2) so the caller falls back to ordinary extraction;
-        that just yields the XFA placeholder page, but it is better than
-        failing the ingest outright.
-
-        Metadata still comes from the original document (via the original
-        parse), only the page text comes from the rendition -- the same split
-        the djvu path uses through `pdf_alternative_extract`.
-        """
+        """Ingest the pages of a rendition of the form, metadata of the
+        original. Returns False if the form could not be rendered."""
         temp_dir = self.make_empty_directory()
         rendered = temp_dir.joinpath("xfa.pdf")
         if not render_xfa_to_pdf(file_path, rendered, dpi=self.settings.xfa_dpi):
@@ -151,6 +143,7 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         pdf_model: PdfModel = self.parse(file_path)
         self.extract_metadata(pdf_model, entity)
         self.extract_xmp_metadata(pdf_model, entity)
+        entity.schema = model.get("Pages")
         self.pdf_alternative_extract(entity, str(rendered), manager)
         return True
 

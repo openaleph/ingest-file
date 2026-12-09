@@ -219,6 +219,15 @@ For more throughput or isolation, run several Tika containers behind a load bala
 
 tika-python gives up on a request after 60 seconds, even if the server is still parsing. Very large files can hit this limit before the server's own `taskTimeoutMillis`.
 
+## XFA forms
+
+PDFs with an XFA form only contain a "Please wait..." placeholder page for viewers that can't render the form. ingest-file renders these forms with [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) and runs OCR on the result (`INGESTORS_XFA_DPI`, default 200). This needs a pdfium built with XFA support, which the wheels on PyPI are not:
+
+- The docker image ships such a build.
+- Otherwise install it with `PDFIUM_PLATFORM=auto-v8 pip install --no-binary pypdfium2 pypdfium2==<version>`.
+
+Without XFA support the placeholder page is ingested and a warning is logged.
+
 ## Debug mode
 
 For local development, testing or a quick one-shot usage, this uses an in-memory store for the task queue (which will not persist)
