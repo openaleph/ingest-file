@@ -60,7 +60,10 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Install Poetry
-        run: pipx install poetry>=2.5.1
+        # installer>=1 rejects vobject 0.9.10's uppercase "SHA256" RECORD hashes
+        run: |
+          pipx install 'poetry>=2.5.1'
+          pipx runpip poetry install 'installer<1'
 
       - name: Install development dependencies
         run: make dev
