@@ -1,9 +1,6 @@
 # -*- coding: utf-8 -*-
 from pprint import pprint  # noqa
 
-from openaleph_procrastinate import defer
-
-from ingestors.tasks import app
 from tests.support import TestCase
 
 ATTACHMENT_NAME = "7b2fd116582e4b66be0451b4755fff1d.png"
@@ -38,6 +35,24 @@ class RFC822Test(TestCase):
         self.assertSuccess(entity)
         self.assertEqual(entity.schema.name, "Email")
         self.assertEqual(entity.get("bodyText"), ["Base64 email payload"])
+
+    def test_multiple_recipients(self):
+        fixture_path, entity = self.fixture("email_multiple_recipients.eml")
+        self.manager.ingest(fixture_path, entity)
+        self.assertSuccess(entity)
+        emails = {
+            self.get_emitted_by_id(id_).first("email")
+            for id_ in entity.get("recipients")
+        }
+        self.assertEqual(
+            emails,
+            {
+                "jane.doe@example.org",
+                "max@example.org",
+                "erika.doe@example.org",
+                "bob@example.org",
+            },
+        )
 
     def test_multipart_alternative(self):
         fixture_path, entity = self.fixture("email_multipart_alternative.eml")
@@ -182,15 +197,6 @@ class AttachmentFanoutTest(TestCase):
     twice, and since an attached message is queued as a child and swept again,
     that doubling compounds with every level of nesting."""
 
-    def queued(self) -> list[dict]:
-        """The entities queued for ingestion, straight off the connector."""
-        return [
-            entity
-            for job in app.connector.jobs.values()
-            if job["queue_name"] == defer.tasks.ingest.queue
-            for entity in job["args"]["payload"]["entities"]
-        ]
-
     def test_attachment_queued_once(self):
         """The sweep hashes the file it extracted to compare it against the
         attachments already ingested. Comparing that against the *archive*
@@ -200,7 +206,7 @@ class AttachmentFanoutTest(TestCase):
         self.manager.ingest(fixture_path, entity)
         self.assertSuccess(entity)
 
-        queued = self.queued()
+        queued = self.deferred_entities("ingest")
         self.assertEqual(len(queued), 1, [e["id"] for e in queued])
         self.assertEqual(queued[0]["properties"]["fileName"], [ATTACHMENT_NAME])
 
@@ -212,6 +218,6 @@ class AttachmentFanoutTest(TestCase):
         self.manager.ingest(fixture_path, entity)
         self.assertSuccess(entity)
 
-        queued = self.queued()
+        queued = self.deferred_entities("ingest")
         self.assertEqual(len(queued), 1, [e["id"] for e in queued])
         self.assertEqual(queued[0]["properties"]["fileName"], ["inner.eml"])

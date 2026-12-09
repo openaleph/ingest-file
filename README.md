@@ -13,9 +13,16 @@
 
 https://openaleph.org/docs/lib/ingest-file
 
+To build the documentation locally:
+
+```bash
+poetry install --with docs
+poetry run mkdocs build
+```
+
 ## Development environment
 
-For local development use [poetry](https://python-poetry.org/)
+For local development use [poetry](https://python-poetry.org/) version 2.0 or later.
 
 ```bash
 poetry install --with dev --all-extras
@@ -24,7 +31,7 @@ poetry install --with dev --all-extras
 ### pre-commit
 
 ```bash
-pre-commit install
+poetry run pre-commit install
 ```
 
 ## Release procedure
@@ -34,8 +41,8 @@ pre-commit install
 git pull --rebase
 make build
 make test
-poetry run bump2version {patch,minor,major} # pick the appropriate one
-git push
+make bump # cz bump: version from conventional commits, changelog, tag
+git push --follow-tags
 ```
 
 ## Usage

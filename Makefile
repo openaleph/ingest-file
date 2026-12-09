@@ -3,7 +3,7 @@ IMAGE ?= ghcr.io/openaleph/ingest-file:main
 BASE_IMAGE ?= ghcr.io/openaleph/ingest-file-base:main
 
 .PHONY: all build build-base build-test services shell lint format format-check \
-	test test-store test-lakehouse test-e2e restart tail stop clean dev documentation
+	test test-store test-lakehouse test-e2e restart tail stop clean dev documentation bump
 
 all: build shell
 
@@ -23,17 +23,15 @@ shell: services
 	$(COMPOSE) run --rm ingest-file /bin/bash
 
 lint:
-	ruff check .
+	poetry run ruff check .
 
 format:
-	black .
+	poetry run black .
 
 format-check:
-	black --check .
+	poetry run black --check .
 
-# The suite runs twice, once per storage backend. The calamine extraction
-# backend is covered within each run: the tabular suite re-runs itself with the
-# flag toggled (see CalamineTabularIngestorTest).
+# The suite runs twice, once per storage backend.
 test: build-test test-store test-lakehouse
 
 # no build prerequisite: CI runs these against an image loaded by buildx
@@ -55,6 +53,9 @@ tail:
 stop:
 	$(COMPOSE) down --remove-orphans
 
+bump:
+	poetry run cz bump
+
 clean:
 	rm -rf dist build
 	find . -name '*.egg-info' -exec rm -fr {} +
@@ -64,9 +65,8 @@ clean:
 	find . -type d -name __pycache__ -exec rm -r {} \+
 
 dev:
-	python3 -m pip install --upgrade pip
-	python3 -m pip install -q -r requirements-dev.txt
+	poetry install --with dev --all-extras
 
 documentation:
-	mkdocs build
-	putfs sync --overwrite ./site putfs://static.darc.zone/openaleph.org/docs/lib/ingest-file
+	poetry run zensical build --clean
+	poetry run putfs sync --delete ./site putfs://static.darc.host/darc.li/docs/ingest-file

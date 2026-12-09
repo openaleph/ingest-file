@@ -1,0 +1,8 @@
+From: John Doe <john.doe@example.org>
+To: Jane Doe <jane.doe@example.org>, max@example.org
+Cc: "Doe, Erika" <erika.doe@example.org>, Bob <bob@example.org>
+Subject: This message has several recipients per header
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+
+Several recipients

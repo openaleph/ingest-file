@@ -209,25 +209,26 @@ class Manager:
                 best_score = score
                 best_cls = cls
         if best_cls is None:
-            if self.settings.tika_fallback:
-                best_cls = TikaIngestor
-            else:
-                raise ProcessingException("Format not supported")
+            best_cls = TikaIngestor
         return best_cls
 
-    def queue_entity(self, entity):
+    def queue_entity(self, entity: EntityProxy) -> None:
+        """Defer an ingest job for `entity`. `defer.ingest` collapses it with an
+        identical job that is still waiting, and the placement of this
+        occurrence then has to be emitted here: the dropped payload held its
+        only `parent`/`ancestors`."""
         with self.app.open():
-            defer.ingest(self.app, self.dataset, [entity], **self.context)
+            # a release without deduplication returns `None`, which leaves the
+            # placement to the job it did defer
+            if defer.ingest(self.app, self.dataset, [entity], **self.context) is False:
+                log.info("Not queued, emitting placement only: %r", entity)
+                self.emit_entity(entity)
 
-    def store(
-        self, file_path: Path, mime_type: str | None = None, origin: str = OP_INGEST
-    ):
+    def store(self, file_path: Path, mime_type: str | None = None):
         file_path = ensure_path(file_path)
         mime_type = normalize_mimetype(mime_type)
         if file_path is not None and file_path.is_file():
-            return self.archive.archive_file(
-                file_path, mime_type=mime_type, origin=origin
-            )
+            return self.archive.archive_file(file_path, mime_type=mime_type)
 
     def load(self, content_hash, file_name=None):
         # log.info("Local archive name: %s", file_name)

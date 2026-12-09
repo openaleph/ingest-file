@@ -4,9 +4,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import fitz
+import pymupdf
 from pypdfium2 import PDFIUM_INFO
 
+from ingestors.support.pdf import PDFSupport
 from ingestors.support.xfa import is_xfa, render_xfa_to_pdf
 from tests.support import TestCase
 
@@ -16,17 +17,17 @@ HAS_XFA = "XFA" in PDFIUM_INFO.flags
 
 class IsXfaTest(unittest.TestCase):
     def test_xfa_pdf_detected(self):
-        with fitz.open(str(FIXTURES / "minimal-xfa.pdf")) as doc:
+        with pymupdf.open(str(FIXTURES / "minimal-xfa.pdf")) as doc:
             self.assertTrue(is_xfa(doc))
 
     def test_inline_acroform_detected(self):
-        with fitz.open() as doc:
+        with pymupdf.open() as doc:
             doc.new_page()
             doc.xref_set_key(doc.pdf_catalog(), "AcroForm", "<</XFA[(a)(b)]>>")
             self.assertTrue(is_xfa(doc))
 
     def test_non_xfa_pdf_not_detected(self):
-        with fitz.open(str(FIXTURES / "readme.pdf")) as doc:
+        with pymupdf.open(str(FIXTURES / "readme.pdf")) as doc:
             self.assertFalse(is_xfa(doc))
 
 
@@ -36,7 +37,7 @@ class RenderXfaTest(unittest.TestCase):
             out = Path(tmp) / "out.pdf"
             if not render_xfa_to_pdf(FIXTURES / name, out):
                 return False, 0
-            with fitz.open(str(out)) as doc:
+            with pymupdf.open(str(out)) as doc:
                 return True, len(doc)
 
     def test_returns_false_when_pdfium_lacks_xfa(self):
@@ -69,6 +70,15 @@ class XfaIngestTest(TestCase):
         # with or without XFA support, in the latter case from the placeholder
         entity = self.assertPages("minimal-xfa.pdf")
         self.assertEqual(bool(entity.get("pdfHash")), HAS_XFA)
+
+    @unittest.skipUnless(HAS_XFA, "pypdfium2 built without XFA")
+    def test_xfa_placeholder_pages_not_extracted(self):
+        extract = PDFSupport.pdf_extract_page
+        with patch.object(
+            PDFSupport, "pdf_extract_page", autospec=True, side_effect=extract
+        ) as mock:
+            self.assertPages("minimal-xfa.pdf")
+        self.assertEqual(mock.call_count, 1)
 
     def test_non_xfa_pdf_unaffected(self):
         entity = self.assertPages("readme.pdf")

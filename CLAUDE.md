@@ -19,7 +19,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Environment
 
-Always use the virtualenv at `.venv` when running commands (e.g. `.venv/bin/python`, `.venv/bin/pytest`).
+Use `poetry run <command>` for Python commands run on the host.
 
 ## Project Overview
 
@@ -32,7 +32,7 @@ Always use the virtualenv at `.venv` when running commands (e.g. `.venv/bin/pyth
 poetry install --with dev --all-extras
 
 # Setup pre-commit hooks
-pre-commit install
+poetry run pre-commit install
 
 # Build Docker containers (one multi-stage Dockerfile: deps -> source -> runtime/test)
 make build
@@ -43,8 +43,8 @@ make shell
 
 # Run tests (in virtualenv, not Docker). The suite picks its storage
 # backend from `OPENALEPH_LAKEHOUSE`, unset means the legacy stores
-pytest -s tests/
-OPENALEPH_LAKEHOUSE=1 pytest -s tests/
+poetry run pytest -s tests/
+OPENALEPH_LAKEHOUSE=1 poetry run pytest -s tests/
 
 # Run the containerised suite against both storage backends
 make test              # both
@@ -57,7 +57,7 @@ make format-check    # Check formatting
 make lint            # Lint with Ruff
 
 # Run pre-commit on all files
-pre-commit run --all-files
+poetry run pre-commit run --all-files
 ```
 
 ### CLI Usage (inside Docker shell)
@@ -68,6 +68,11 @@ ingestors debug /path/to/file
 
 # Ingest a file into a dataset
 ingestors ingest -d dataset /path/to/file
+
+# Queue the crawled documents of a lakehouse dataset (all without -d): from the
+# crawl export csvs (tagged under tenant `ingestors` once queued), or with
+# --from-entities from a query for crawled documents without ingest output
+ingestors ingest-lakehouse -d dataset [--from-entities]
 ```
 
 ### Release Workflow
@@ -76,8 +81,8 @@ ingestors ingest -d dataset /path/to/file
 git pull --rebase
 make build
 make test
-poetry run bump2version {patch,minor,major}
-git push
+make bump  # cz bump: version from conventional commits, changelog, tag
+git push --follow-tags
 ```
 
 ## Architecture
@@ -164,20 +169,19 @@ instead. Tests that only hold for one backend guard on `Settings().lakehouse`.
 Run tests:
 ```bash
 # Run all tests
-pytest -s tests/
+poetry run pytest -s tests/
 
 # Run specific test file
-pytest -s tests/test_doc.py -xvs
+poetry run pytest -s tests/test_doc.py -xvs
 
 # Run specific test
-pytest -s tests/test_doc.py::TestClass::test_method -xvs
+poetry run pytest -s tests/test_doc.py::TestClass::test_method -xvs
 ```
 
 ## Configuration
 
 Settings managed via `ingestors/settings.py` using Pydantic. Environment variables prefixed with `INGESTORS_`:
 
-- `INGESTORS_CONVERT_TIMEOUT` - LibreOffice conversion timeout (default: 300s)
 - `INGESTORS_UNOSERVER_URI` - Convert through this unoserver listener
   (`ghcr.io/openaleph/ingest-file-unoserver`, built from the `unoserver` stage of
   `Dockerfile.base`). Unset, every worker thread starts its own listener on first
@@ -195,6 +199,15 @@ Settings managed via `ingestors/settings.py` using Pydantic. Environment variabl
   needs a pdfium with XFA, which the PyPI wheels lack: `Dockerfile.base` builds
   one (`PDFIUM_PLATFORM=auto-v8`), pinned to the version in `requirements.txt`.
   Without it the placeholder is ingested
+- `INGESTORS_CONVERT_TIMEOUT` - LibreOffice conversion timeout (default: 300s).
+  Office documents go through a unoserver listener per worker thread, started on
+  first use and kept (`InlineUnoserver` in `support/convert.py`, like
+  tika-python's inline server); it shares the filesystem, so it is handed paths.
+  An unreachable or unstartable listener falls back to spawning LibreOffice per
+  document. Listeners run LibreOffice on jemalloc (`LD_PRELOAD`, `libjemalloc2`
+  in the base image): on glibc's malloc a kept LibreOffice grows with every
+  document. Spawning reuses a profile per concurrent conversion
+  (`SpawnProfiles`), a fresh one makes LibreOffice start twice
 - `INGESTORS_LAKEHOUSE_FLUSH_SIZE` - Emitted entities after which the cli producer
   flushes the lakehouse journal to parquet (default: 10000)
 - `INGESTORS_CRAWL_THREADS` - Threads hashing and storing files while `ingestors

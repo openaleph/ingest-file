@@ -1,7 +1,7 @@
 import logging
 import re
 import types
-from email.utils import parseaddr, parsedate_to_datetime
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from functools import cached_property
 from typing import List
 
@@ -168,15 +168,17 @@ class EmailSupport(TempFileSupport, HTMLSupport, CacheSupport):
         return dates
 
     def get_identities(self, values):
-        values = [v for v in ensure_list(values) if v is not None]
-        for value in values:
-            name, email = parseaddr(value)
-            if not name and not email:
+        for value in ensure_list(values):
+            if value is None:
                 continue
-            elif not email:
-                yield EmailIdentity(self.manager, value, "")
-            else:
-                yield EmailIdentity(self.manager, name, email)
+            # getaddresses splits address lists, but rejects a value it cannot
+            # parse whole (e.g. a trailing comma) that parseaddr still reads
+            pairs = getaddresses([value])
+            if pairs == [("", "")]:
+                pairs = [parseaddr(value)]
+            for name, email in pairs:
+                if name or email:
+                    yield EmailIdentity(self.manager, name, email)
 
     def get_header_identities(self, msg, *headers):
         yield from self.get_identities(self.get_header(msg, *headers))

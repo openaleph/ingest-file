@@ -5,10 +5,11 @@ import uuid
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-import fitz
+import pymupdf
 from followthemoney import model
 from lxml import etree
 
+from ingestors.documents.pdf_email import PDFEmailEnricher
 from ingestors.exc import UnauthorizedError
 from ingestors.support.convert import DocumentConvertSupport
 from ingestors.support.ocr import OCRSupport
@@ -16,6 +17,11 @@ from ingestors.support.xfa import is_xfa, render_xfa_to_pdf
 from ingestors.support.xml import XMLSupport
 
 log = logging.getLogger(__name__)
+
+# mupdf's errors reach us through pymupdf, which prints them to stdout: hand
+# them to logging instead. An explicit level, as it would otherwise be taken
+# from the root logger as it is on import
+pymupdf.set_messages(pylogging_name="pymupdf", pylogging_level=logging.WARNING)
 
 
 @dataclass
@@ -105,18 +111,20 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
             manager.emit_entity(page_entity)
             manager.emit_text_fragment(entity, page_model.text, page_entity.id)
 
-    def parse(self, file_path: str) -> PdfModel:
-        """Takes a file_path to a pdf and returns a `PdfModel`"""
+    def parse(self, file_path: str, pages: bool = True) -> PdfModel:
+        """Takes a file_path to a pdf and returns a `PdfModel`, with metadata
+        only if not `pages`"""
         pdf_model = PdfModel(metadata=None, xmp_metadata=None, pages=[])
-        with fitz.open(file_path) as pdf_doc:
+        with pymupdf.open(file_path) as pdf_doc:
             if pdf_doc.needs_pass:
                 raise UnauthorizedError
             pdf_model.metadata = pdf_doc.metadata
             pdf_model.xmp_metadata = self.parse_xmp_metadata(pdf_doc.get_xml_metadata())
-            for page in pdf_doc:
-                pdf_model.pages.append(
-                    self.pdf_extract_page(pdf_doc, page, page.number + 1)
-                )
+            if pages:
+                for page in pdf_doc:
+                    pdf_model.pages.append(
+                        self.pdf_extract_page(pdf_doc, page, page.number + 1)
+                    )
         return pdf_model
 
     def parse_and_ingest(self, file_path: str, entity, manager):
@@ -126,9 +134,15 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         self.extract_metadata(pdf_model, entity)
         self.extract_xmp_metadata(pdf_model, entity)
         self.extract_pages(pdf_model, entity, manager)
+        if manager.settings.enrich_pdf:
+            try:
+                page_texts = [p.text for p in pdf_model.pages[:4]]
+                PDFEmailEnricher(manager).enrich(entity, page_texts)
+            except Exception as ex:
+                log.warning("Email-PDF enrichment failed: %r", ex)
 
     def _is_xfa(self, file_path: str) -> bool:
-        with fitz.open(file_path) as pdf_doc:
+        with pymupdf.open(file_path) as pdf_doc:
             if pdf_doc.needs_pass:
                 raise UnauthorizedError
             return is_xfa(pdf_doc)
@@ -140,7 +154,7 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         rendered = temp_dir.joinpath("xfa.pdf")
         if not render_xfa_to_pdf(file_path, rendered, dpi=self.settings.xfa_dpi):
             return False
-        pdf_model: PdfModel = self.parse(file_path)
+        pdf_model: PdfModel = self.parse(file_path, pages=False)
         self.extract_metadata(pdf_model, entity)
         self.extract_xmp_metadata(pdf_model, entity)
         entity.schema = model.get("Pages")
@@ -164,7 +178,7 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
         self.extract_pages(pdf_model, entity, manager)
 
     def pdf_extract_page(
-        self, pdf_doc: fitz.Document, page: fitz.Page, page_number: int
+        self, pdf_doc: pymupdf.Document, page: pymupdf.Page, page_number: int
     ) -> PdfPageModel:
         """Extract the contents of a single PDF page, using OCR if need be."""
         # Extract text
