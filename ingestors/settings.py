@@ -34,7 +34,7 @@ class Settings(OpenAlephSettings):
     crawl_threads: int = 1
     """Crawl parallelization, worth raising if archive storage is over the network"""
 
-    enrich_pdf: bool = True
+    enrich_pdf: bool = False
     """Detect and enrich email print-to-PDF files with structured Email entities"""
 
     @property
