@@ -27,6 +27,11 @@ class OutlookPSTIngestor(Ingestor, TempFileSupport, OLESupport, ShellSupport):
                 "-D",  # include deleted
                 "-8",  # utf-8 where possible
                 "-cv",  # export vcards
+                # no parallel jobs: with them readpst skips a random share of
+                # the messages and still exits 0, and a helper it forked can
+                # outlive it (https://github.com/pst-format/libpst/issues/7)
+                "-j",
+                "0",
                 "-o",
                 temp_dir,
                 file_path,
