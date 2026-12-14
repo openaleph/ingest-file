@@ -190,6 +190,11 @@ Settings managed via `ingestors/settings.py` using Pydantic. Environment variabl
   in the base image): on glibc's malloc a kept LibreOffice grows with every
   document. Spawning reuses a profile per concurrent conversion
   (`SpawnProfiles`), a fresh one makes LibreOffice start twice
+- `INGESTORS_OCR_TIMEOUT` - Tesseract recognition timeout per image (default: 300s,
+  0 for no limit). A timed out image yields no text and is not cached. Tesseract
+  only checks it between recognition steps, layout analysis can overrun it
+- `INGESTORS_OCR_MAX_PIXELS` - Images with more pixels are scaled down before OCR
+  (default: 40000000, about A4 at 600 dpi)
 - `INGESTORS_LAKEHOUSE_FLUSH_SIZE` - Emitted entities after which the cli producer
   flushes the lakehouse journal to parquet (default: 10000)
 - `INGESTORS_CRAWL_THREADS` - Threads hashing and storing files while `ingestors
