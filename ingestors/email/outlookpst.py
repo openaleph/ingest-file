@@ -27,6 +27,8 @@ class OutlookPSTIngestor(Ingestor, TempFileSupport, OLESupport, ShellSupport):
                 "-D",  # include deleted
                 "-8",  # utf-8 where possible
                 "-cv",  # export vcards
+                "-j",
+                "0",  # no parallel: https://github.com/pst-format/libpst/issues/7
                 "-o",
                 temp_dir,
                 file_path,
