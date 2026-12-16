@@ -1,3 +1,15 @@
+## 5.4.2-rc.2 (2026-12-16)
+
+### Feat
+
+- **lakehouse**: store extracted text and pages container alongside
+
+### Fix
+
+- **support/shell**: don't wait on a child the command left behind
+- **ingestors/email**: run readpst without parallel jobs
+- **ingestors/email**: retry ripmime without OLE decoding when it crashes
+
 ## 5.4.2-rc.1 (2026-12-14)
 
 ### Fix
