@@ -7,6 +7,7 @@ import unittest
 from tempfile import mkdtemp
 
 from followthemoney import StatementEntity
+from ftm_lakehouse import get_archive as get_lakehouse_archive
 from ftm_lakehouse.repository.factories import clear_caches as clear_lakehouse_caches
 from ftmq.store.fragments.loader import DEFAULT_FRAGMENT
 from normality import stringify
@@ -110,6 +111,20 @@ class TestCase(unittest.TestCase):
         if schema is not None:
             entities = [e for e in entities if e.schema.is_a(schema)]
         return entities
+
+    def stored_text(self, entity):
+        """The text stored next to the blob, `None` on the legacy backend"""
+        if not self.manager.settings.lakehouse:
+            return None
+        archive = get_lakehouse_archive(TEST_DATASET)
+        return archive.get_txt(entity.first("contentHash"), origin=OP_INGEST)
+
+    def stored_page(self, entity, number):
+        """The page text stored next to the blob, `None` on the legacy backend"""
+        if not self.manager.settings.lakehouse:
+            return None
+        archive = get_lakehouse_archive(TEST_DATASET)
+        return archive.get_page(entity.first("contentHash"), number, origin=OP_INGEST)
 
     def get_emitted_by_id(self, id):
         return self.dataset.get(id)

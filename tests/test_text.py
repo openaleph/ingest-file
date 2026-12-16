@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-from normality.cleaning import decompose_nfkd
 from followthemoney.proxy import EntityProxy
+from normality.cleaning import decompose_nfkd
 
-from .support import TestCase
+from tests.support import TestCase
 
 
 class TextIngestorTest(TestCase):
@@ -31,3 +31,12 @@ class TextIngestorTest(TestCase):
         self.manager.ingest(fixture_path, entity)
         self.assertIsNotNone(entity.first("bodyText"))
         self.assertEqual(entity.schema.name, "PlainText")
+
+    def test_store_text(self):
+        fixture_path, entity = self.fixture("udhr_ger.txt")
+        self.manager.ingest(fixture_path, entity)
+        if self.manager.settings.lakehouse:
+            self.assertEqual(self.stored_text(entity), entity.first("bodyText"))
+            self.assertIsNone(self.stored_page(entity, 1))
+        else:
+            self.assertIsNone(self.stored_text(entity))
