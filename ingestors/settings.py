@@ -31,6 +31,12 @@ class Settings(OpenAlephSettings):
     xfa_dpi: int = 200
     """Resolution for XFA PDF forms before OCR"""
 
+    ocr_timeout: int = 300
+    """Tesseract recognition timeout per image in seconds, 0 for no limit"""
+
+    ocr_max_pixels: int = 40_000_000
+    """Images with more pixels are scaled down before OCR"""
+
     lakehouse_flush_size: int = 10_000
     """Size cap until when the journal should be flushed to parquet"""
 

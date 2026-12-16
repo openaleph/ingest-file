@@ -81,21 +81,26 @@ class ShellSupport(object):
             )
         except OSError as ose:
             raise ProcessingException("Error: %s" % ose) from ose
-        with process:
-            # logged as it comes, so nothing buffers the hours of output a
-            # readpst run can produce. Its stdout is progress chatter, stderr
-            # is where these tools complain
-            logs = [
-                forward_output(process.stdout, command, log, logging.DEBUG),
-                forward_output(process.stderr, command, log),
-            ]
-            try:
-                code = process.wait(self.COMMAND_TIMEOUT)
-            except subprocess.TimeoutExpired as timeout:
-                process.kill()
-                raise ProcessingException("Processing timed out.") from timeout
+        # logged as it comes, so nothing buffers the hours of output a readpst
+        # run can produce. Its stdout is progress chatter, stderr is where
+        # these tools complain
+        logs = [
+            forward_output(process.stdout, command, log, logging.DEBUG),
+            forward_output(process.stderr, command, log),
+        ]
+        try:
+            code = process.wait(self.COMMAND_TIMEOUT)
+        except subprocess.TimeoutExpired as timeout:
+            process.kill()
+            process.wait()
+            raise ProcessingException("Processing timed out.") from timeout
+        finally:
+            # The pipes are left to the threads, which close them at their end.
+            # Closing them here (as `with process` does) waits for a reader
+            # that is still blocked on one, and a process the command forked
+            # and left behind keeps them open after the command has exited.
             for thread in logs:
-                thread.join(1)  # the last lines, before `with` closes the pipes
+                thread.join(1)  # the last lines
 
         if code != 0:
             raise ProcessingException("Failed: %s" % " ".join(cmd))

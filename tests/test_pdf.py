@@ -49,6 +49,26 @@ class PDFIngestorTest(TestCase):
         )
         self.assertEqual(entity.schema.name, "Pages")
 
+    def test_store_pages(self):
+        fixture_path, entity = self.fixture("500 pages.pdf")
+        self.manager.ingest(fixture_path, entity)
+        pages = {
+            int(e.first("index")): e.first("bodyText")
+            for e in self.manager.entities
+            if e.schema.name == "Page"
+        }
+        self.assertEqual(len(pages), 500)
+        if not self.manager.settings.lakehouse:
+            self.assertIsNone(self.stored_page(entity, 1))
+            return
+        for number in (1, 2, 250, 500):
+            self.assertEqual(self.stored_page(entity, number), pages[number])
+        self.assertIsNone(self.stored_page(entity, 501))
+        self.assertEqual(
+            self.stored_text(entity),
+            "\f".join(pages[n] for n in sorted(pages)),
+        )
+
     def test_ingest_complex_fixture(self):
         fixture_path, entity = self.fixture("very_complex_math_book.pdf")
         self.manager.ingest(fixture_path, entity)

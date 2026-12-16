@@ -110,6 +110,7 @@ class PDFSupport(DocumentConvertSupport, OCRSupport, XMLSupport):
             manager.apply_context(page_entity, entity)
             manager.emit_entity(page_entity)
             manager.emit_text_fragment(entity, page_model.text, page_entity.id)
+        manager.store_pages(entity, [page.text for page in pdf_model.pages])
 
     def parse(self, file_path: str, pages: bool = True) -> PdfModel:
         """Takes a file_path to a pdf and returns a `PdfModel`, with metadata

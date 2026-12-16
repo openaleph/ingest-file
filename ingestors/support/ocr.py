@@ -10,6 +10,7 @@ from normality import stringify
 from PIL import Image
 from rigour.langs import list_to_alpha3 as alpha3
 
+from ingestors.settings import Settings
 from ingestors.support.cache import CacheSupport
 from ingestors.util import temp_locale
 
@@ -81,6 +82,7 @@ class LocalOCRService(object):
 
     def __init__(self):
         self.tl = threading.local()
+        self.settings = Settings()
 
     def language_list(self, languages):
         models = [c for c in alpha3(languages) if c in get_ocr_supported()]
@@ -126,8 +128,19 @@ class LocalOCRService(object):
                     # TODO: play with contrast and sharpening the images.
                     if image.mode not in ("RGB", "RGBA", "L"):
                         image = image.convert("RGB")
+                    image = self.limit_size(image)
                     start_time = time.time()
                     api.SetImage(image)
+                    # tesseract has no limit of its own and can spend hours on
+                    # a single image
+                    if not api.Recognize(int(self.settings.ocr_timeout * 1000)):
+                        log.warning(
+                            "OCR timed out after %ss (w: %s, h: %s)",
+                            self.settings.ocr_timeout,
+                            image.width,
+                            image.height,
+                        )
+                        return None
                     text = api.GetUTF8Text()
                     confidence = api.MeanTextConf()
                     end_time = time.time()
@@ -149,6 +162,17 @@ class LocalOCRService(object):
         finally:
             if image is not None:
                 image.close()
+
+    def limit_size(self, image):
+        """Scale an image down to at most `ocr_max_pixels`."""
+        pixels = image.width * image.height
+        max_pixels = self.settings.ocr_max_pixels
+        if pixels <= max_pixels:
+            return image
+        scale = (max_pixels / pixels) ** 0.5
+        size = (max(1, int(image.width * scale)), max(1, int(image.height * scale)))
+        log.info("OCR: scaling %sx%s down to %sx%s", image.width, image.height, *size)
+        return image.resize(size)
 
     @contextmanager
     def engine(self, languages):

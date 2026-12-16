@@ -9,6 +9,8 @@ class CSVIngestorTest(TestCase):
         self.assertEqual(entity.first("processingStatus"), self.manager.STATUS_SUCCESS)
         self.assertTrue(entity.has("csvHash"))
         self.assertEqual(int(entity.first("rowCount")), 256)
+        # a table's text is the file itself
+        self.assertIsNone(self.stored_text(entity))
 
     def test_inconsistent_columns_csv(self):
         fixture_path, entity = self.fixture("inconsistent_columns.csv")

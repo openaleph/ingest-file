@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
+import subprocess
+from pathlib import Path
 from pprint import pprint  # noqa
+from unittest import mock
 
 from tests.support import TestCase
 
@@ -28,6 +31,41 @@ class RFC822Test(TestCase):
         self.manager.ingest(fixture_path, entity)
         self.assertSuccess(entity)
         self.assertEqual(entity.schema.name, "Package")
+
+    def _ingest_with_ripmime(self, returncode):
+        """Ingest with a ripmime that leaves a cut-off file behind and fails,
+        unless its OLE decoding is off."""
+        calls = []
+        run = subprocess.run
+
+        def fake_run(args, *rest, **kwargs):
+            if args[0] != "ripmime":
+                return run(args, *rest, **kwargs)
+            calls.append(args)
+            if "--no-ole" in args:
+                return run(args, *rest, **kwargs)
+            Path(args[args.index("-d") + 1], "cut-off.doc").write_bytes(b"half")
+            raise subprocess.CalledProcessError(returncode, args, output=b"")
+
+        fixture_path, entity = self.fixture("email_multipart_mixed.eml")
+        with mock.patch("ingestors.email.msg.subprocess.run", fake_run):
+            self.manager.ingest(fixture_path, entity)
+        return entity, calls
+
+    def test_ripmime_crash_retried_without_ole(self):
+        with mock.patch.object(
+            self.manager, "queue_entity", wraps=self.manager.queue_entity
+        ) as queue_entity:
+            entity, calls = self._ingest_with_ripmime(-11)
+        self.assertSuccess(entity)
+        self.assertEqual(len(calls), 2)
+        names = [c.args[0].first("fileName") for c in queue_entity.call_args_list]
+        self.assertFalse([n for n in names if n and "cut-off" in n])
+
+    def test_ripmime_error_not_retried(self):
+        entity, calls = self._ingest_with_ripmime(1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(entity.first("processingStatus"), self.manager.STATUS_FAILURE)
 
     def test_base64(self):
         fixture_path, entity = self.fixture("email_base64.eml")

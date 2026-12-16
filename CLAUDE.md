@@ -116,6 +116,11 @@ nothing in this repo branches on it except where the two genuinely differ:
   `OpenAlephSettings` forces `procrastinate_dehydrate_entities` off when it is active
 - Content hashes differ between the backends: servicelayer uses sha1, the lakehouse
   sha256
+- The lakehouse keeps the extracted text next to the blob (origin `ingest`), the
+  legacy archive drops it: `Manager.store_text` writes `bodyText`, `indexText` and
+  the text fragments of the file's own entity (not for tables), `Manager.store_pages`
+  the page texts of a `Pages` entity plus the index to read a single page
+  (`ArchiveRepository.get_page`)
 - Jobs flush the lakehouse journal to parquet through the task wrapper in
   `openaleph-procrastinate` (`OPENALEPH_LAKEHOUSE_FLUSH_THRESHOLD`). The cli
   producer (`CrawlManager` in `ingestors/tasks.py`) does it itself every
@@ -208,6 +213,11 @@ Settings managed via `ingestors/settings.py` using Pydantic. Environment variabl
   in the base image): on glibc's malloc a kept LibreOffice grows with every
   document. Spawning reuses a profile per concurrent conversion
   (`SpawnProfiles`), a fresh one makes LibreOffice start twice
+- `INGESTORS_OCR_TIMEOUT` - Tesseract recognition timeout per image (default: 300s,
+  0 for no limit). A timed out image yields no text and is not cached. Tesseract
+  only checks it between recognition steps, layout analysis can overrun it
+- `INGESTORS_OCR_MAX_PIXELS` - Images with more pixels are scaled down before OCR
+  (default: 40000000, about A4 at 600 dpi)
 - `INGESTORS_LAKEHOUSE_FLUSH_SIZE` - Emitted entities after which the cli producer
   flushes the lakehouse journal to parquet (default: 10000)
 - `INGESTORS_CRAWL_THREADS` - Threads hashing and storing files while `ingestors

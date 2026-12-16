@@ -135,6 +135,31 @@ class RFC822Ingestor(Ingestor, EmailSupport, EncodingSupport):
             with contain_errors(f"part {index} of {entity.id}"):
                 self.parse_part(entity, part, parent)
 
+    def run_ripmime(self, cmd, temp_dir):
+        """Run ripmime, and once more without its OLE decoding if it crashed.
+        That decoding segfaults on some Word files, and the attachments are
+        complete without it, only what is embedded in them is not unpacked."""
+
+        def run(args):
+            return subprocess.run(
+                args,
+                check=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+
+        try:
+            return run(cmd)
+        except subprocess.CalledProcessError as err:
+            if err.returncode >= 0:  # an ordinary error, not killed by a signal
+                raise
+            log.warning("ripmime crashed, trying without OLE decoding: %s", err)
+        # whatever the crashed run was writing may be cut short
+        for path in Path(temp_dir).iterdir():
+            path.unlink()
+        return run([*cmd, "--no-ole"])
+
     def ingest_msg(self, entity, msg):
         self.extract_msg_headers(entity, msg)
         self.resolve_message_ids(entity)
@@ -186,13 +211,7 @@ class RFC822Ingestor(Ingestor, EmailSupport, EncodingSupport):
                 "2",
             ]
             try:
-                result = subprocess.run(
-                    cmd,
-                    check=True,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                )
+                result = self.run_ripmime(cmd, temp_dir)
                 log_output(result.stdout, "ripmime", log)
 
                 temp_dir_path = Path(temp_dir)
