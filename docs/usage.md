@@ -29,6 +29,18 @@ With the [lakehouse](https://openaleph.org/docs/lib/ftm-lakehouse) storage backe
 ingestors ingest -d my_dataset --resume ./path/to/files
 ```
 
+### Extracted text in the lakehouse
+
+With the lakehouse backend the extracted text of a file is stored next to its blob as `ingest.txt`: `bodyText` and `indexText` of the file's entity, not for tables. For paged documents (pdf and everything converted to pdf) it holds all pages, joined by a form feed, and `ingest.pages` indexes them, so a single page can be read without the rest:
+
+```python
+from ftm_lakehouse import get_archive
+
+archive = get_archive("my_dataset")
+archive.get_txt(content_hash, origin="ingest")
+archive.get_page(content_hash, 17, origin="ingest")
+```
+
 ### Ingesting crawled lakehouse documents
 
 Requires the global `OPENALEPH_LAKEHOUSE=1`

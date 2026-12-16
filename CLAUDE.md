@@ -115,6 +115,11 @@ nothing in this repo branches on it except where the two genuinely differ:
   `OpenAlephSettings` forces `procrastinate_dehydrate_entities` off when it is active
 - Content hashes differ between the backends: servicelayer uses sha1, the lakehouse
   sha256
+- The lakehouse keeps the extracted text next to the blob (origin `ingest`), the
+  legacy archive drops it: `Manager.store_text` writes `bodyText`, `indexText` and
+  the text fragments of the file's own entity (not for tables), `Manager.store_pages`
+  the page texts of a `Pages` entity plus the index to read a single page
+  (`ArchiveRepository.get_page`)
 - Jobs flush the lakehouse journal to parquet through the task wrapper in
   `openaleph-procrastinate` (`OPENALEPH_LAKEHOUSE_FLUSH_THRESHOLD`). The cli
   producer (`CrawlManager` in `ingestors/tasks.py`) does it itself every

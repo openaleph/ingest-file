@@ -131,6 +131,9 @@ class Manager:
         self.collect = collect
         self.emitted = MemoryStore()
         self.archive = get_archive(self.dataset)
+        self._root_id: str | None = None
+        self._texts: list[str] = []
+        self._pages_stored = False
 
     def make_entity(self, schema, parent=None):
         schema = model.get(schema)
@@ -182,6 +185,9 @@ class Manager:
 
     def emit_text_fragment(self, entity, texts, fragment):
         texts = [t for t in ensure_list(texts) if filter_text(t)]
+        # a table's text is the file itself, page texts go to `store_pages`
+        if entity.id == self._root_id and entity.schema.name not in ("Table", "Pages"):
+            self._texts.extend(texts)
         if len(texts):
             doc = self.make_entity(entity.schema)
             doc.id = entity.id
@@ -230,6 +236,31 @@ class Manager:
         if file_path is not None and file_path.is_file():
             return self.archive.archive_file(file_path, mime_type=mime_type)
 
+    def store_pages(self, entity: EntityProxy, pages: list[str]) -> None:
+        """Store the page texts of a paged file next to its blob, readable as a
+        whole and page by page. The legacy archive drops them."""
+        content_hash = entity.first("contentHash", quiet=True)
+        if content_hash is None:
+            return
+        self.archive.put_pages(content_hash, pages, origin=OP_INGEST)
+        self._pages_stored = True
+
+    def store_text(self, entity: EntityProxy) -> None:
+        """Store the text extracted for a file next to its blob: its
+        `bodyText`, `indexText` and text fragments. Not for tables, where the
+        text is the file, nor for paged files, see `store_pages`."""
+        content_hash = entity.first("contentHash", quiet=True)
+        if content_hash is None or self._pages_stored or entity.schema.is_a("Table"):
+            return
+        texts = [
+            *entity.get("bodyText", quiet=True),
+            *entity.get("indexText", quiet=True),
+            *self._texts,
+        ]
+        text = "\n\n".join(t for t in texts if filter_text(t))
+        if text:
+            self.archive.put_txt(content_hash, text, origin=OP_INGEST)
+
     def load(self, content_hash, file_name=None):
         # log.info("Local archive name: %s", file_name)
         return self.archive.load_file(
@@ -273,6 +304,10 @@ class Manager:
         ingestor_class = None
         ingestor_name = None
 
+        self._root_id = entity.id
+        self._texts = []
+        self._pages_stored = False
+
         try:
             # Handle zero-byte files before auction. Resolve mimeType
             # then raise so the emitted entity keeps its file properties.
@@ -287,6 +322,7 @@ class Manager:
 
             start_time = default_timer()
             self.delegate(ingestor_class, file_path, entity)
+            self.store_text(entity)
             duration = max(0, default_timer() - start_time)
 
             INGESTIONS_SUCCEEDED.labels(ingestor=ingestor_name).inc()
