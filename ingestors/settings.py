@@ -28,6 +28,9 @@ class Settings(OpenAlephSettings):
     soffice_bin: str = "/usr/bin/libreoffice"
     """Path to the LibreOffice/soffice binary"""
 
+    xfa_dpi: int = 200
+    """Resolution for XFA PDF forms before OCR"""
+
     ocr_timeout: int = 300
     """Tesseract recognition timeout per image in seconds, 0 for no limit"""
 
